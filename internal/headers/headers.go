@@ -1,0 +1,63 @@
+package headers
+
+import (
+	"bytes"
+	"fmt"
+)
+
+type Headers map[string]string
+
+func NewHeaders() Headers {
+	return map[string]string{}
+}
+
+var ERROR_MALFORMED_FIELD_LINE = fmt.Errorf("malformed field line")
+var ERROR_MALFORMED_FIELD_NAME = fmt.Errorf("malformed field name")
+var rn = []byte("\r\n")
+
+func parseHeader(fieldLine []byte) (string, string, error) {
+	parts := bytes.SplitN(fieldLine, []byte(":"), 2)
+
+	if len(parts) != 2 {
+		return "", "", ERROR_MALFORMED_FIELD_LINE
+	}
+
+	fieldName := parts[0]
+	fieldValue := bytes.TrimSpace(parts[1])
+
+	if bytes.HasSuffix(fieldName, []byte(" ")) ||
+		bytes.HasPrefix(fieldName, []byte(" ")) {
+		return "", "", ERROR_MALFORMED_FIELD_NAME
+	}
+
+	return string(fieldName), string(fieldValue), nil
+}
+
+func (h Headers) Parse(data []byte) (int, bool, error) {
+	read := 0
+	done := false
+
+	for {
+		idx := bytes.Index(data[read:], rn)
+
+		if idx == -1 {
+			break
+		}
+
+		if idx == 0 {
+			done = true
+			break
+		}
+
+		fieldName, fieldValue, err := parseHeader(data[read : read+idx])
+		if err != nil {
+			return 0, false, err
+		}
+
+		read += idx + len(rn)
+
+		h[fieldName] = fieldValue
+	}
+
+	return read, done, nil
+}
