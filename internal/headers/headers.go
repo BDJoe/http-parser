@@ -3,7 +3,11 @@ package headers
 import (
 	"bytes"
 	"fmt"
+	"regexp"
+	"strings"
 )
+
+var VALID_CHARACTERS = "^[a-zA-Z0-9!#$%&'*+\\-.^_|~`]+$"
 
 type Headers map[string]string
 
@@ -54,9 +58,21 @@ func (h Headers) Parse(data []byte) (int, bool, error) {
 			return 0, false, err
 		}
 
+		valid, _ := regexp.MatchString(VALID_CHARACTERS, fieldName)
+
+		if !valid {
+			return 0, false, ERROR_MALFORMED_FIELD_NAME
+		}
+
 		read += idx + len(rn)
 
-		h[fieldName] = fieldValue
+		value, found := h[strings.ToLower(fieldName)]
+		if found {
+			value += ", " + fieldValue
+			h[strings.ToLower(fieldName)] = value
+		} else {
+			h[strings.ToLower(fieldName)] = fieldValue
+		}
 	}
 
 	return read, done, nil
