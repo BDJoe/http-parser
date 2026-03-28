@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"http/internal/headers"
 	"io"
+	"strconv"
 )
 
 type RequestLine struct {
@@ -19,12 +20,14 @@ const (
 	StateError          parserState = "error"
 	StateInit           parserState = "init"
 	StateDone           parserState = "done"
-	StateParsingHeaders             = "parsing headers"
+	StateParsingHeaders parserState = "parsing headers"
+	StateParsingBody    parserState = "parsing body"
 )
 
 type Request struct {
 	RequestLine RequestLine
-	Headers     map[string]string
+	Headers     headers.Headers
+	Body        []byte
 	state       parserState
 }
 
@@ -108,8 +111,36 @@ outer:
 				break outer
 			}
 
-			read += n
+			read += n + len(SEPARATOR)
 			r.Headers = h
+			r.state = StateParsingBody
+
+		case StateParsingBody:
+			contentLength, found := r.Headers.Get("content-length")
+			if !found {
+				r.state = StateDone
+				break outer
+			}
+
+			body := data[read:]
+			fmt.Println(string(body), len(string(body)))
+			length, err := strconv.Atoi(contentLength)
+
+			if len(body) != length {
+				break outer
+			}
+
+			if err != nil {
+				r.state = StateError
+				return read, fmt.Errorf("Malformed content length")
+			}
+
+			if len(body) != length {
+				r.state = StateError
+				return read, fmt.Errorf("Body doesn't match content length header")
+			}
+			r.Body = body
+
 			r.state = StateDone
 
 		case StateDone:

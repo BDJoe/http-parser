@@ -77,3 +77,8 @@ func (h Headers) Parse(data []byte) (int, bool, error) {
 
 	return read, done, nil
 }
+
+func (h Headers) Get(key string) (string, bool) {
+	value, found := h[strings.ToLower(key)]
+	return value, found
+}
