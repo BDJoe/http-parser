@@ -66,13 +66,7 @@ func (h Headers) Parse(data []byte) (int, bool, error) {
 
 		read += idx + len(rn)
 
-		value, found := h[strings.ToLower(fieldName)]
-		if found {
-			value += ", " + fieldValue
-			h[strings.ToLower(fieldName)] = value
-		} else {
-			h[strings.ToLower(fieldName)] = fieldValue
-		}
+		h.Set(fieldName, fieldValue)
 	}
 
 	return read, done, nil
@@ -81,4 +75,22 @@ func (h Headers) Parse(data []byte) (int, bool, error) {
 func (h Headers) Get(key string) (string, bool) {
 	value, found := h[strings.ToLower(key)]
 	return value, found
+}
+
+func (h Headers) Set(key string, value string) {
+	oldValue, found := h.Get(key)
+	if found {
+		oldValue += ", " + value
+		h[strings.ToLower(key)] = oldValue
+	} else {
+		h[strings.ToLower(key)] = value
+	}
+}
+
+func (h Headers) Replace(key string, value string) {
+	h[strings.ToLower(key)] = value
+}
+
+func (h Headers) Delete(key string) {
+	delete(h, strings.ToLower(key))
 }

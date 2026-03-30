@@ -1,27 +1,35 @@
 package server
 
 import (
+	"fmt"
 	"http/internal/request"
 	"http/internal/response"
 	"io"
 	"log"
 	"net"
-	"strconv"
 )
 
 type Server struct {
-	closed bool
+	closed   bool
+	handler  Handler
+	listener net.Listener
 }
 
-func Serve(port int) (*Server, error) {
+type HandlerError struct {
+	StatusCode response.StatusCode
+	Message    string
+}
 
-	ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+type Handler func(w *response.Writer, req *request.Request)
+
+func Serve(port int, handler Handler) (*Server, error) {
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, err
 	}
 
-	server := &Server{closed: false}
-	go server.listen(ln)
+	server := &Server{closed: false, handler: handler, listener: ln}
+	go server.runServer()
 	return server, nil
 }
 
@@ -30,35 +38,29 @@ func (s *Server) Close() error {
 	return nil
 }
 
-func (s *Server) listen(ln net.Listener) {
+func (s *Server) runServer() {
 	for {
-		conn, err := ln.Accept()
+		conn, err := s.listener.Accept()
 		if s.closed {
 			return
 		}
 		if err != nil {
 			log.Fatalf("error: %s\n", err.Error())
 		}
-		go s.handle(conn)
+		go s.runConnection(conn)
 	}
 }
 
-func (s *Server) handle(conn io.ReadWriteCloser) {
-	_, err := request.RequestFromReader(conn)
+func (s *Server) runConnection(conn io.ReadWriteCloser) {
+	defer conn.Close()
 
+	responseWriter := response.NewWriter(conn)
+	r, err := request.RequestFromReader(conn)
 	if err != nil {
-		log.Fatalf("error: %s\n", err.Error())
+		responseWriter.WriteStatusLine(response.StatusBadRequest)
+		responseWriter.WriteHeaders(response.GetDefaultHeaders(0))
+		return
 	}
 
-	err = response.WriteStatusLine(conn, 200)
-	if err != nil {
-		log.Fatalf("error: %s\n", err.Error())
-	}
-	headers := response.GetDefaultHeaders(0)
-	err = response.WriteHeaders(conn, headers)
-	if err != nil {
-		log.Fatalf("error: %s\n", err.Error())
-	}
-
-	conn.Close()
+	s.handler(responseWriter, r)
 }
